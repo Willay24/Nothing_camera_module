@@ -2,7 +2,7 @@
 MODDIR=${0%/*}
 logcat -G 16M
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
-sh "$MODDIR/lights.sh" >/dev/null 2>&1 &
+chmod 0666 /sys/devices/platform/soc/984000.i2c/i2c-0/0-0020/leds/aw210xx_led/video_leds_effect /sys/devices/platform/soc/984000.i2c/i2c-0/0-0020/leds/aw210xx_led/all_white_leds_br
 
 [ -f "$MODDIR/.granted" ] && exit 0
 sleep 10

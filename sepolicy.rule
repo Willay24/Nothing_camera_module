@@ -1,0 +1,4 @@
+allow priv_app_36 sysfs dir search
+allow priv_app_36 vendor_sysfs_glyph dir search
+allow priv_app_36 vendor_sysfs_glyph file { open read write getattr }
+typeattribute vendor_sysfs_glyph mlstrustedobject
