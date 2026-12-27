@@ -1,0 +1,123 @@
+name: Create Flashable Zip
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish to GitHub Releases (version from module.prop)'
+        type: boolean
+        default: false
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          lfs: true
+
+      - name: Read and check module.prop
+        id: prop
+        run: |
+          if [ -f module/module.prop ]; then DIR=module
+          elif [ -f module.prop ]; then DIR=.
+          else echo "::error::module.prop not found in ./ or ./module"; exit 1; fi
+
+          get() { sed -n "s/^$1=//p" "$DIR/module.prop" | head -n1 | tr -d '\r'; }
+          for key in id name version versionCode author description; do
+            [ -n "$(get "$key")" ] || { echo "::error::module.prop is missing '$key'"; exit 1; }
+          done
+
+          ID=$(get id)
+          VERSION=$(get version)
+          CODE=$(get versionCode)
+          [[ "$ID" =~ ^[a-zA-Z][a-zA-Z0-9._-]+$ ]] || { echo "::error::Invalid id: $ID"; exit 1; }
+          [[ "$CODE" =~ ^[0-9]+$ ]] || { echo "::error::versionCode must be a number: $CODE"; exit 1; }
+
+          TAG="v${VERSION#v}"
+          TAG="${TAG// /-}"
+          git check-ref-format "refs/tags/$TAG" || { echo "::error::version can't be used as a tag: $VERSION"; exit 1; }
+
+          {
+            echo "dir=$DIR"
+            echo "tag=$TAG"
+            echo "code=$CODE"
+            echo "zip=${ID}-${TAG}.zip"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Release version check
+        if: github.ref_type == 'tag' || inputs.release
+        env:
+          TAG: ${{ steps.prop.outputs.tag }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            [ "$GITHUB_REF_NAME" = "$TAG" ] || {
+              echo "::error::Pushed tag $GITHUB_REF_NAME does not match module.prop ($TAG)"; exit 1; }
+          else
+            if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::error::Release $TAG already exists. Bump version and versionCode in module.prop."; exit 1
+            fi
+            if SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha 2>/dev/null); then
+              [ "$SHA" = "$GITHUB_SHA" ] || {
+                echo "::error::Tag $TAG already points to another commit"; exit 1; }
+            fi
+          fi
+
+      - name: Create Zip
+        env:
+          DIR: ${{ steps.prop.outputs.dir }}
+          ZIP_NAME: ${{ steps.prop.outputs.zip }}
+        run: |
+          mkdir stage
+          tar -C "$DIR" --exclude=./stage --exclude='.git*' --exclude='*.zip' -cf - . | tar -xf - -C stage
+          # -X drops extra file attributes; module.prop ends up at the archive root
+          (cd stage && zip -X -r -9 "../$ZIP_NAME" .)
+
+      - name: Verify structure
+        env:
+          ZIP_NAME: ${{ steps.prop.outputs.zip }}
+        run: |
+          unzip -l "$ZIP_NAME"
+          unzip -Z1 "$ZIP_NAME" | grep -qx 'module.prop' || { echo "::error::module.prop not at zip root"; exit 1; }
+          unzip -Z1 "$ZIP_NAME" | grep -qx 'META-INF/com/google/android/update-binary' \
+            || echo "::warning::No META-INF, so this zip can't be flashed from recovery"
+          if grep -rlI $'\r' stage --include='*.sh' --include='*.prop' --include='update-binary'; then
+            echo "::error::Windows (CRLF) line endings in the files listed above"; exit 1
+          fi
+
+      # Uploading the folder (not the zip) avoids a zip-inside-a-zip download
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ steps.prop.outputs.zip }}
+          path: stage/
+          include-hidden-files: true
+
+      - name: Release
+        if: github.ref_type == 'tag' || inputs.release
+        env:
+          TAG: ${{ steps.prop.outputs.tag }}
+          ZIP_NAME: ${{ steps.prop.outputs.zip }}
+          CODE: ${{ steps.prop.outputs.code }}
+          PRERELEASE: ${{ inputs.prerelease || false }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_NAME" --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$ZIP_NAME" -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "$TAG" \
+              --notes "versionCode: $CODE" --generate-notes \
+              --prerelease="$PRERELEASE"
+          fi
