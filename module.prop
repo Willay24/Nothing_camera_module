@@ -3,4 +3,4 @@ name=Nothing Camera for Spacewar
 version=v4
 versionCode=4
 author=Willay
-description=Nothing Camera Spacewar Beta
+description=Nothing Camera Spacewar Beta with EIS, calibration and ZSL fixes

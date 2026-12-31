@@ -21,9 +21,12 @@ A Magisk/KernelSU module that brings Nothing's camera app to the Nothing Phone (
 - [`module/`](module/) — Magisk/KernelSU module payload. The release zip is built from here.
 - [`.github/workflows/build-module.yml`](.github/workflows/build-module.yml) — builds and checks the flashable zip, and publishes releases.
 
+The ROM integration source is in [proprietary_vendor_nothing_camera](https://github.com/Willay24/proprietary_vendor_nothing_camera).
+
 ## Credits & Attribution
 
 - **Camera app and libraries:** property of their respective owners, including Nothing and ArcSoft. This is an unofficial port.
+- **Author:** Willay24
 
 ## Requirements
 

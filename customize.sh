@@ -8,6 +8,7 @@ ui_print "- Setting permissions and SELinux labels"
 set_perm_recursive "$MODPATH/system" 0 0 0755 0644 u:object_r:system_file:s0
 set_perm_recursive "$MODPATH/system/system_ext/lib64" 0 0 0755 0644 u:object_r:system_lib_file:s0
 set_perm_recursive "$MODPATH/system/vendor" 0 2000 0755 0644 u:object_r:vendor_file:s0
+set_perm_recursive "$MODPATH/system/vendor/etc/camera" 0 2000 0755 0644 u:object_r:vendor_configs_file:s0
 for f in "$MODPATH"/system/vendor/lib64/*.so; do
   set_perm "$f" 0 0 0644 u:object_r:same_process_hal_file:s0
 done
